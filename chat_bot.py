@@ -4,31 +4,74 @@ from openai import OpenAI
 
 dotenv.load_dotenv()
 
-llm = OpenAI(
-    api_key=os.getenv('GROQ_API_KEY'),
-    base_url='https://api.groq.com/openai/v1'
-)
 
+class ChatBot:
+    def __init__(self) -> None:
+        self.llm = OpenAI(
+            api_key=os.getenv('GROQ_API_KEY'),
+            base_url='https://api.groq.com/openai/v1'
+        )
 
-def bot(message):
-    response = llm.chat.completions.create(
-        model='openai/gpt-oss-20b',
-        messages=[{
+        self.messages = [
+            {
+                'role': 'system',
+                'content': '''You are a helpful assistant, your name is Alexa.
+                Introduce yourself in the first message, give short and helpful
+                answers.'''
+            }
+        ]
+
+        self.total_tokens = 0
+
+    def bot(self, message):
+        self.messages.append({
             'role': 'user',
             'content': message
-        }]
-    )
+        })
 
-    return response.choices[0].message.content
+        response = self.llm.chat.completions.create(
+            model='openai/gpt-oss-20b',
+            messages=self.messages
+        )
+
+        response_text = response.choices[0].message.content or ''
+
+        self.messages.append({
+            'role': 'assistant',
+            'content': response_text
+        })
+
+        if response.usage is not None:
+            self.total_tokens += response.usage.total_tokens
+
+        return response_text
+
+    def chat(self):
+        while True:
+            user_input = input(
+                "Ask something: (type 'q' to terminate): ").strip().lower()
+
+            if user_input == 'q':
+                print("Bye")
+                break
+
+            bot_answer = self.bot(user_input)
+            print(bot_answer)
+
+    def report(self) -> None:
+        for message in self.messages:
+            print(message)
+
+        print(f"Consumed tokens: {self.total_tokens}")
 
 
 def main():
-    user_input = input("Ask something: ")
-    bot_answer = bot(user_input)
-    print(bot_answer)
+    bot = ChatBot()
+    bot.chat()
+    bot.report()
 
 
 if __name__ == '__main__':
     main()
 
-# 1:03:58
+# 1:57:49
