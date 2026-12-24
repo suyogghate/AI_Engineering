@@ -1,6 +1,8 @@
 import os
 import dotenv
+import time
 import tiktoken
+from transformers import AutoTokenizer
 from openai import OpenAI
 
 dotenv.load_dotenv()
@@ -34,25 +36,38 @@ class ChatBot:
 
         response = self.llm.chat.completions.create(
             model='openai/gpt-oss-20b',
-            messages=self.messages
+            messages=self.messages,
+            stream=True
         )
+        # getting the responses one by one,
+        # means we can iterate over the response and show it to user instead of getting
 
-        response_text = response.choices[0].message.content or ''
+        response_text = ''
+
+        for chunk in response:
+            if chunk.choices:
+                delta = chunk.choices[0].delta.content
+                if delta:
+                    print(delta, end='', flush=True)
+                    response_text += delta
+                    time.sleep(0.05)
+
+            if chunk.usage:
+                self.total_tokens += chunk.usage.total_tokens
+                self.input_tokens += chunk.usage.prompt_tokens
+                self.output_tokens += chunk.usage.completion_tokens
+
+        print()
 
         self.messages.append({
             'role': 'assistant',
             'content': response_text
         })
 
-        if response.usage is not None:
-            self.total_tokens += response.usage.total_tokens
-            self.input_tokens += response.usage.prompt_tokens
-            self.output_tokens += response.usage.completion_tokens
-
         return response_text
 
     def chat(self):
-        encoding = tiktoken.get_encoding('cl100k_base')
+        encoding = AutoTokenizer.from_pretrained('meta-llama/Llama-3.1-8B')
         while True:
             user_input = input(
                 "Ask something: (type 'q' to terminate): ").strip().lower()
@@ -67,8 +82,11 @@ class ChatBot:
                 print("Prompt exceeded the limit. Try a shorter one, please")
                 continue
 
+            if self.total_tokens > 300:
+                print("Unfortunately, you exceeded the total token limit for today.")
+                break
+
             bot_answer = self.bot(user_input)
-            print(bot_answer)
 
     def report(self) -> None:
         for message in self.messages:
@@ -77,7 +95,7 @@ class ChatBot:
         print(f"Consumed tokens: {self.total_tokens}")
 
         print(
-            f"$ {(self.input_tokens * 0.05 + self.output_tokens * 0.08) / 1_000_000}")
+            f"Total cost: $ {(self.input_tokens * 0.05 + self.output_tokens * 0.08) / 1_000_000}")
 
 
 def main():
@@ -88,5 +106,3 @@ def main():
 
 if __name__ == '__main__':
     main()
-
-# 1:57:49
